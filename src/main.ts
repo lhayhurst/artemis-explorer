@@ -1,6 +1,7 @@
 import { parseSyx } from './parser';
 import { classifyPreset, presetDisplayName } from './classifier';
 import { buildSyx } from './sysex-builder';
+import { resolveBankTarget } from './bank-target';
 import {
   initMidi, initMidiCallbacks, toggleListen, clearMidiBuffer,
   populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, updateMidiDots,
@@ -537,13 +538,7 @@ function loadFile(file: File): void {
     const presets = parseSyx(result);
     if (!presets.length) { alert(`No presets found in ${file.name}`); return; }
 
-    let letter: BankLetter | null = null;
-    const m = file.name.match(/bank[_\-\s]*([a-hA-H])/i) ?? file.name.match(/[_\-\s]([a-hA-H])\.(syx|bin)$/i);
-    if (m?.[1]) letter = m[1].toUpperCase() as BankLetter;
-    if (!letter) {
-      for (const l of BANK_LETTERS) if (!BANKS[l]) { letter = l; break; }
-    }
-    if (!letter) letter = 'A';
+    const letter = resolveBankTarget(file.name, BANK_LETTERS.filter(l => BANKS[l]), activeBank);
 
     BANKS[letter] = presets.length === 65 ? presets.slice(1) : presets.slice(0, 64);
     BANK_SOURCE[letter] = 'user';
