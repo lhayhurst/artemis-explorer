@@ -1,3 +1,4 @@
+import { upgradePreset } from './schema';
 import type { ArtemisPreset, BankLetter } from './types';
 
 const DREADBOX_HEADER = [0xf0, 0x00, 0x21, 0x35, 0x00, 0x09];
@@ -21,12 +22,13 @@ function concatMessages(messages: Uint8Array[]): Uint8Array {
  * Wrap an array of presets into PresetBackup SysEx format (for .syx file export
  * or sending a single preset to Artemis for audition).
  *
- * Format: "PresetBackup" header + one message per preset.
+ * Format: "PresetBackup" header + one message per preset. Presets are
+ * upgraded to the current format_schema, which firmware 1.2.0 requires.
  */
 export function buildSyx(presets: ArtemisPreset[]): Uint8Array {
   return concatMessages([
     encodeSyxMessage('PresetBackup'),
-    ...presets.map(p => encodeSyxMessage(p)),
+    ...presets.map(p => encodeSyxMessage(upgradePreset(p))),
   ]);
 }
 
@@ -42,7 +44,7 @@ export function buildBankSyx(bankLetter: BankLetter, presets: ArtemisPreset[]): 
   while (padded.length < 64) padded.push({});
   return concatMessages([
     encodeSyxMessage({ BankBackup: BANK_INDEX[bankLetter] }),
-    ...padded.map(p => encodeSyxMessage(p)),
+    ...padded.map(p => encodeSyxMessage(upgradePreset(p))),
   ]);
 }
 

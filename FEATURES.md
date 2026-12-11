@@ -23,6 +23,7 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Regression test: all HTML onclick handlers verified against window exports
 - Preset editing — ✎ Edit / Done toggle in detail view; sliders, dropdowns, toggles, name input; per-preset dirty dot (orange ●) in sidebar; bank tab dirty badge
 - MIDI footer bar — persistent bottom strip replacing floating panel; IN/OUT sections with connectivity dots (red/green); buttons disabled until port selected
+- Firmware 1.2.0 compatibility — presets upgraded to `format_schema` 2 on send and download; four new modulation sources and the two new BBD effects shown
 - Sidebar preset names no longer include category suffix (badge already shows it)
 
 ---

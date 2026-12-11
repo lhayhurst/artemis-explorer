@@ -2,6 +2,9 @@ import { parseSyx } from './parser';
 import { classifyPreset, presetDisplayName } from './classifier';
 import { buildSyx } from './sysex-builder';
 import { resolveBankTarget } from './bank-target';
+import { MOD_SOURCES } from './schema';
+import { paramKind, applyParamEdit } from './params';
+import { fxAlgorithmKey } from './fx';
 import {
   initMidi, initMidiCallbacks, toggleListen, clearMidiBuffer,
   populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, updateMidiDots,
@@ -41,7 +44,7 @@ const MODES: Record<string, string> = {
 };
 
 const SECTIONS = [
-  { id: 'vco', t: 'VCO — Oscillators',   c: 'var(--c-vco)',    k: ['vco_morph','vco_mix','vco_sub_noise','vco_sync','vco_2_tune','vco_detune','vco_glide','vco_pw','vco_fm','vco_fm_eg'] },
+  { id: 'vco', t: 'VCO — Oscillators',   c: 'var(--c-vco)',    k: ['vco_morph','vco_mix','vco_sub_noise','vco_sync','vco_1_tune','vco_2_tune','vco_detune','vco_glide','vco_pw','vco_fm','vco_fm_eg'] },
   { id: 'lpf', t: 'VCF — Low Pass',       c: 'var(--c-vcf)',    k: ['lpf_cut','lpf_reson','lpf_poles','lpf_track','lpf_cut_eg_amount','lpf_ffm','lpf_ffm_noise_source'] },
   { id: 'hpf', t: 'VCF — High Pass',      c: 'var(--c-vcf)',    k: ['hpf_cut','hpf_reson'] },
   { id: 'vca', t: 'Env — Amplitude',      c: 'var(--c-env)',    k: ['vca_eg_a','vca_eg_d','vca_eg_s','vca_eg_r'] },
@@ -58,18 +61,9 @@ const FX_SECTIONS = [
   { id: 'reverbs',     t: 'FX — Reverb',     c: 'var(--c-fx)' },
 ];
 
-const ALGO_MAP: Record<string, string> = {
-  Chorus:'chorus', Ensemble:'ensemble', TapeChorus:'tape_chorus', BBDChorus:'bbd_chorus',
-  Flanger:'flanger', BBDFlanger:'bbd_flanger', ThroughZeroFlanger:'through_zero_flanger',
-  Phaser:'phaser', BarberPolePhaser:'barber_pole_phaser', DoubleNotch:'double_notch',
-  PitchShifter:'pitch_shifter', Stereo:'stereo', PingPong:'ping_pong', BBDDelay:'bbd',
-  RandomRepeater:'random_repeater', Small:'small', Large:'large', Huge:'huge',
-  Shimmer:'shimmer', Granular:'granular', Cloud:'granular',
-};
-
 const NAMES: Record<string, string> = {
   vco_morph:'Wave/Morph', vco_mix:'VCO Mix', vco_sub_noise:'Sub/Noise', vco_sync:'Sync',
-  vco_2_tune:'VCO2 Tune', vco_detune:'Detune', vco_glide:'Glide', vco_pw:'Pulse Width',
+  vco_1_tune:'VCO1 Tune', vco_2_tune:'VCO2 Tune', vco_detune:'Detune', vco_glide:'Glide', vco_pw:'Pulse Width',
   vco_fm:'FM Amount', vco_fm_eg:'FM→Env', lpf_cut:'Cutoff', lpf_reson:'Resonance',
   lpf_poles:'12dB', lpf_track:'Key Track', lpf_cut_eg_amount:'Env Amount', lpf_ffm:'Filter FM',
   lpf_ffm_noise_source:'FFM Noise', hpf_cut:'Cutoff', hpf_reson:'Resonance',
@@ -82,25 +76,21 @@ const NAMES: Record<string, string> = {
   level:'Level', bpm:'BPM', instability_depth:'Instability', amp_velocity:'Amp Vel',
   typ:'Algorithm', mix:'Mix', gain:'Gain', decimator_frequency:'Rate', decimator_bitcrush:'Bits',
   depth:'Depth', feedback:'Feedback', speed:'Speed', width:'Width', time:'Time',
-  left_time:'L Time', right_time:'R Time', damping:'Damping', pan:'Pan',
+  left_time:'L Time', right_time:'R Time', offset:'Offset', damping:'Damping', pan:'Pan',
   mod_frequency:'Mod Freq', mod_depth:'Mod Depth', phase_shift:'Phase', notch:'Notch',
   pitch_left:'Pitch L', pitch_right:'Pitch R', pre_delay:'Pre-Delay', size:'Size',
   decay:'Decay', pitch:'Pitch', grains:'Grains', grain_size:'Grain Size', detune:'Detune',
   length:'Length', envelope:'Envelope', repeats:'Repeats', probability:'Prob', bpm_sync:'BPM Sync',
 };
 
-const MOD_SOURCES: ModSource[] = ['mod_wheel', 'velocity', 'aftertouch', 'cc_74', 'key_track'];
 const MOD_LABELS: Record<ModSource, string> = {
   mod_wheel: 'Mod Wheel', velocity: 'Velocity', aftertouch: 'Aftertouch', cc_74: 'CC74', key_track: 'Key Track',
+  lfo_1: 'LFO 1', lfo_2: 'LFO 2', vca_eg: 'Amp Env', eg: 'Filter Env',
 };
 
-const BOOLEAN_PARAMS = new Set([
-  'vco_sync', 'lpf_poles', 'lpf_ffm_noise_source', 'legato',
-]);
-const ENUM_PARAMS = new Set([
-  'play_mode', 'drive_mode', 'lfo_1_wave', 'lfo_1_vco_target',
-  'lfo_2_wave', 'lfo_2_sync_mode',
-]);
+/** Shown but not editable: the type the machine expects (integer or fraction) is not established. */
+const READ_ONLY_PARAMS = new Set(['vco_1_tune']);
+
 const KNOWN_ENUM_VALUES: Record<string, string[]> = {
   play_mode: ['Poly', 'Mono', 'Unison', '_3x2', '_2x3'],
 };
@@ -171,12 +161,12 @@ function midiNote(n: number): string {
 
 function paramRow(key: string, val: unknown, color: string): string {
   const name = NAMES[key] ?? key.replace(/_/g, ' ');
-  if (editMode) {
+  if (editMode && !READ_ONLY_PARAMS.has(key)) {
     let control: string;
-    if (BOOLEAN_PARAMS.has(key)) {
+    if (paramKind(key) === 'boolean') {
       const bval = !!val;
       control = `<button class="toggle-btn${bval ? ' on' : ''}" onclick="setParam('${key}','${!bval}')">${bval ? 'ON' : 'OFF'}</button>`;
-    } else if (ENUM_PARAMS.has(key)) {
+    } else if (paramKind(key) === 'enum') {
       const opts = getEnumOptions(key)
         .map(o => `<option value="${escHtml(o)}"${o === val ? ' selected' : ''}>${escHtml(o)}</option>`)
         .join('');
@@ -336,10 +326,11 @@ function renderDetail(): void {
       if (['typ', 'mix'].includes(k) || typeof v === 'object') continue;
       rows += paramRow(k, v, fx.c);
     }
-    const algoKey = ALGO_MAP[String(d['typ'] ?? '')] ?? '';
-    const algoBlock = algoKey ? d[algoKey] : undefined;
-    if (algoBlock && typeof algoBlock === 'object') {
-      for (const [k, v] of Object.entries(algoBlock as Record<string, unknown>)) rows += paramRow(k, v, fx.c);
+    const algoKey = fxAlgorithmKey(String(d['typ'] ?? ''), d);
+    if (algoKey) {
+      for (const [k, v] of Object.entries(d[algoKey] as Record<string, unknown>)) {
+        if (!k.endsWith('_v2')) rows += paramRow(k, v, fx.c); // _v2 twins repeat the legacy value
+      }
     }
     html += `<div class="card"><div class="card-head open" onclick="this.classList.toggle('open');this.nextElementSibling.classList.toggle('open')"><div class="card-dot" style="background:${fx.c}"></div><div class="card-title">${fx.t}</div><div class="card-chevron">▶</div></div><div class="card-body open">${rows}</div></div>`;
   }
@@ -617,9 +608,7 @@ function setParam(key: string, raw: string): void {
   if (!p.base) p.base = {};
   const b = p.base as Record<string, unknown>;
 
-  if (BOOLEAN_PARAMS.has(key))   b[key] = (raw === 'true');
-  else if (ENUM_PARAMS.has(key)) b[key] = raw;
-  else                           b[key] = parseFloat(raw);
+  applyParamEdit(p.base, key, raw);
 
   if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
   renderBankTabs();

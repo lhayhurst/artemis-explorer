@@ -167,7 +167,7 @@ export async function sendPreset(preset: ArtemisPreset): Promise<void> {
       midiOutput.send(Array.from(msg));
       await delay(INTER_MESSAGE_DELAY_MS);
     }
-    setStatus('Preset sent — press the Save button on your Artemis to keep it.');
+    setStatus('Preset sent — it is playable now, but the Artemis display does not change. Press Save on the Artemis to see its name and keep it.');
   } finally {
     isSending = false;
     clearEchoBuffer();
