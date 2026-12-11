@@ -11,7 +11,8 @@ Browse, search, compare, and import/export presets. Receive presets live over We
 - **Bank browser** — 8 banks (A–H), auto-loads factory presets on open
 - **Preset sidebar** — searchable, with play mode badges and mini parameter sparklines
 - **Detail view** — collapsible cards for VCO, VCF, envelopes, LFOs, FX, sequencer/arp
-- **Modulation matrix** — 5 sources: mod wheel, velocity, aftertouch, CC74, key track
+- **Modulation matrix** — 9 sources: mod wheel, velocity, aftertouch, CC74, key track, plus LFO 1, LFO 2 and both envelopes on firmware 1.2.0
+- **Firmware 1.2.0 ready** — presets from older firmware (including the bundled factory banks) are upgraded to the new preset format when sent or downloaded
 - **Table view** — sortable spreadsheet, filterable by play mode
 - **Compare view** — right-click 2–3 presets for side-by-side diff (differences in orange)
 - **Drag-and-drop import** — drop `.syx` bank files onto the window
@@ -112,6 +113,22 @@ F0 00 21 35 00 09 [UTF-8 JSON] F7
 **Single preset** (2 messages): `"PresetBackup"` header + 1 preset object
 
 Sending back uses the same format — see `src/sysex-builder.ts`.
+
+### Preset format and firmware 1.2.0
+
+Firmware 1.2.0 writes presets with `"format_schema": 2` and silently ignores
+presets in the older format (no `format_schema` key), which is the format of
+the bundled factory banks. Schema 2 keeps every legacy field and adds:
+
+- `_v2` twins of the LFO rates and delay times (`lfo_1_rate_v2`, `delays.bbd.time_v2`, ...), holding the same value as the legacy field
+- `vco_1_tune` in `base` and in every modulation section
+- two effects: `modulations.bbd_resonator` and `delays.bbd_playground`
+- four modulation sources: `lfo_1`, `lfo_2`, `vca_eg`, `eg`
+
+`upgradePreset()` in `src/schema.ts` fills in whatever is missing without
+touching existing values. `buildSyx()` and `buildBankSyx()` apply it, so every
+preset the app sends or downloads is schema 2. The reference for the format is
+a real 1.2.0 export, kept as a test fixture in `src/test/fixtures/`.
 
 ---
 

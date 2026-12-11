@@ -52,7 +52,7 @@ describe('buildSyx', () => {
     const recovered = parseSyx(out.buffer as ArrayBuffer);
     // parseSyx skips non-object messages ("PresetBackup" is a string, not an object)
     expect(recovered).toHaveLength(1);
-    expect(recovered[0]).toEqual(PRESET_A);
+    expect(recovered[0]).toMatchObject(PRESET_A);
   });
 
   it('round-trips multiple presets in order', () => {
@@ -60,8 +60,14 @@ describe('buildSyx', () => {
     const out = buildSyx(presets);
     const recovered = parseSyx(out.buffer as ArrayBuffer);
     expect(recovered).toHaveLength(2);
-    expect(recovered[0]).toEqual(PRESET_A);
-    expect(recovered[1]).toEqual(PRESET_B);
+    expect(recovered[0]).toMatchObject(PRESET_A);
+    expect(recovered[1]).toMatchObject(PRESET_B);
+  });
+
+  it('emits presets in the format firmware 1.2.0 accepts (format_schema 2)', () => {
+    const [sent] = parseSyx(buildSyx([PRESET_A]).buffer as ArrayBuffer);
+    expect(sent!.format_schema).toBe(2);
+    expect(sent!.lfo_1).toBeDefined();
   });
 });
 
@@ -123,8 +129,13 @@ describe('buildBankSyx', () => {
     // parseSyx returns all JSON objects including the bank header
     expect(recovered).toHaveLength(65);
     expect(recovered[0]).toEqual({ BankBackup: 2 }); // C = index 2
-    expect(recovered[1]).toEqual(SIXTY_FOUR_PRESETS[0]);
-    expect(recovered[64]).toEqual(SIXTY_FOUR_PRESETS[63]);
+    expect(recovered[1]).toMatchObject(SIXTY_FOUR_PRESETS[0]!);
+    expect(recovered[64]).toMatchObject(SIXTY_FOUR_PRESETS[63]!);
+  });
+
+  it('emits every preset in the format firmware 1.2.0 accepts (format_schema 2)', () => {
+    const recovered = parseSyx(buildBankSyx('A', SIXTY_FOUR_PRESETS).buffer as ArrayBuffer);
+    for (const p of recovered.slice(1)) expect(p.format_schema).toBe(2);
   });
 
   it('all bank letters map to correct indices', () => {

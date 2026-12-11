@@ -79,7 +79,7 @@ Shows all parameters for the selected preset, organized into collapsible cards:
 
 Click a card header to collapse or expand it.
 
-**Modulation Matrix** — below the cards, tabs show the routing for each modulation source: Mod Wheel, Velocity, Aftertouch, CC74, and Key Track. A small orange dot on a tab means that source has active (non-zero) routing.
+**Modulation Matrix** — below the cards, tabs show the routing for each modulation source: Mod Wheel, Velocity, Aftertouch, CC74, and Key Track. Presets from firmware 1.2.0 also have LFO 1, LFO 2, Amp Env, and Filter Env. A small orange dot on a tab means that source has active (non-zero) routing.
 
 ### Table View
 
